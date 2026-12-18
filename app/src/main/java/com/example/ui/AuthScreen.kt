@@ -49,6 +49,10 @@ fun onGoogleSignInClicked(
         onAuthError("Google Giriş yapılandırması eksik.")
         return
     }
+    if (clientId.isBlank() || clientId == "ci-disabled") {
+        onAuthError("Bu GitHub sürümünde Google Giriş bağlı değil; misafir modunda tüm özellikleri kullanabilirsin.")
+        return
+    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
