@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private MotoYol rider/driver profile without PII (no email, phone, or card numbers).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Short display name (1-60 chars)." },
+        "preferredRole": { "type": "string", "enum": ["PASSENGER", "DRIVER"] },
+        "totalTrips": { "type": "integer", "description": "Completed passenger rides." },
+        "driverTrips": { "type": "integer", "description": "Completed driver rides." },
+        "driverEarningsTry": { "type": "integer", "description": "Cumulative driver earnings in TRY." },
+        "walletBalanceTry": { "type": "integer", "description": "Demo MotoYol wallet balance in TRY." },
+        "ratingAvg": { "type": "number", "description": "Average user rating (1.0-5.0)." },
+        "vehicleModel": { "type": "string", "description": "Motorcycle model for driver mode." },
+        "vehiclePlate": { "type": "string", "description": "Short license plate string for driver mode." },
+        "defaultPayment": { "type": "string", "enum": ["CARD", "CASH", "WALLET"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "preferredRole", "totalTrips", "driverTrips",
+        "driverEarningsTry", "walletBalanceTry", "ratingAvg", "vehicleModel",
+        "vehiclePlate", "defaultPayment", "createdAt", "updatedAt"
+      ]
+    },
+    "TripRecord": {
+      "title": "TripRecord",
+      "description": "Immutable completed or cancelled MotoYol trip receipt.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["PASSENGER", "DRIVER"] },
+        "tier": { "type": "string", "enum": ["MOTO_ECO", "MOTO_TAG", "MOTO_COURIER"] },
+        "status": { "type": "string", "enum": ["COMPLETED", "CANCELLED"] },
+        "pickupName": { "type": "string" },
+        "dropoffName": { "type": "string" },
+        "distanceKm": { "type": "number" },
+        "durationMin": { "type": "integer" },
+        "fareTry": { "type": "integer" },
+        "tipTry": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["CARD", "CASH", "WALLET"] },
+        "partnerName": { "type": "string" },
+        "plate": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "rating": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "role", "tier", "status", "pickupName", "dropoffName",
+        "distanceKm", "durationMin", "fareTry", "tipTry", "paymentMethod",
+        "partnerName", "plate", "vehicleModel", "rating", "createdAt"
+      ]
+    },
+    "SavedPlace": {
+      "title": "SavedPlace",
+      "description": "User-saved quick pickup/dropoff shortcut (Ev, İş, Favori).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "districtId": { "type": "string" },
+        "addressNote": { "type": "string" },
+        "kind": { "type": "string", "enum": ["HOME", "WORK", "FAVORITE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "label", "districtId", "addressNote", "kind", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated MotoYol user & driver profile."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TripRecord" },
+      "description": "Owner-isolated immutable trip receipts."
+    },
+    "/users/{userId}/savedPlaces/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedPlace" },
+      "description": "Owner-isolated saved favorite addresses."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "MotoYol",
+  "description": "Hızlı, güvenli motosiklet yolculuk paylaşımı ve moto-kurye uygulaması. Yolcu ve sürücü modlarıyla şehrin trafiğine takılma.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

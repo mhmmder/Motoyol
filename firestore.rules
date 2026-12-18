@@ -1,0 +1,243 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRole(role) {
+      return role in ['PASSENGER', 'DRIVER'];
+    }
+
+    function isValidTier(tier) {
+      return tier in ['MOTO_ECO', 'MOTO_TAG', 'MOTO_COURIER'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['COMPLETED', 'CANCELLED'];
+    }
+
+    function isValidPayment(payment) {
+      return payment in ['CARD', 'CASH', 'WALLET'];
+    }
+
+    function isValidPlaceKind(kind) {
+      return kind in ['HOME', 'WORK', 'FAVORITE'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 60 &&
+             data.preferredRole is string &&
+             isValidRole(data.preferredRole) &&
+             data.totalTrips is int &&
+             data.totalTrips >= 0 &&
+             data.totalTrips <= 1000000 &&
+             data.driverTrips is int &&
+             data.driverTrips >= 0 &&
+             data.driverTrips <= 1000000 &&
+             data.driverEarningsTry is int &&
+             data.driverEarningsTry >= 0 &&
+             data.driverEarningsTry <= 100000000 &&
+             data.walletBalanceTry is int &&
+             data.walletBalanceTry >= 0 &&
+             data.walletBalanceTry <= 1000000 &&
+             (data.ratingAvg is int || data.ratingAvg is float) &&
+             data.ratingAvg >= 1 &&
+             data.ratingAvg <= 5 &&
+             data.vehicleModel is string &&
+             data.vehicleModel.size() <= 60 &&
+             data.vehiclePlate is string &&
+             data.vehiclePlate.size() <= 20 &&
+             data.defaultPayment is string &&
+             isValidPayment(data.defaultPayment) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTripRecord(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.role is string &&
+             isValidRole(data.role) &&
+             data.tier is string &&
+             isValidTier(data.tier) &&
+             data.status is string &&
+             isValidStatus(data.status) &&
+             data.pickupName is string &&
+             data.pickupName.size() >= 1 &&
+             data.pickupName.size() <= 80 &&
+             data.dropoffName is string &&
+             data.dropoffName.size() >= 1 &&
+             data.dropoffName.size() <= 80 &&
+             (data.distanceKm is int || data.distanceKm is float) &&
+             data.distanceKm >= 0.1 &&
+             data.distanceKm <= 500 &&
+             data.durationMin is int &&
+             data.durationMin >= 1 &&
+             data.durationMin <= 600 &&
+             data.fareTry is int &&
+             data.fareTry >= 0 &&
+             data.fareTry <= 100000 &&
+             data.tipTry is int &&
+             data.tipTry >= 0 &&
+             data.tipTry <= 10000 &&
+             data.paymentMethod is string &&
+             isValidPayment(data.paymentMethod) &&
+             data.partnerName is string &&
+             data.partnerName.size() >= 1 &&
+             data.partnerName.size() <= 60 &&
+             data.plate is string &&
+             data.plate.size() >= 1 &&
+             data.plate.size() <= 20 &&
+             data.vehicleModel is string &&
+             data.vehicleModel.size() >= 1 &&
+             data.vehicleModel.size() <= 60 &&
+             data.rating is int &&
+             data.rating >= 0 &&
+             data.rating <= 5 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidSavedPlace(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 30 &&
+             data.districtId is string &&
+             data.districtId.size() >= 1 &&
+             data.districtId.size() <= 40 &&
+             data.addressNote is string &&
+             data.addressNote.size() <= 120 &&
+             data.kind is string &&
+             isValidPlaceKind(data.kind) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'preferredRole', 'totalTrips',
+                         'driverTrips', 'driverEarningsTry', 'walletBalanceTry',
+                         'ratingAvg', 'vehicleModel', 'vehiclePlate',
+                         'defaultPayment', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'preferredRole', 'totalTrips',
+                         'driverTrips', 'driverEarningsTry', 'walletBalanceTry',
+                         'ratingAvg', 'vehicleModel', 'vehiclePlate',
+                         'defaultPayment', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'preferredRole', 'totalTrips',
+                         'driverTrips', 'driverEarningsTry', 'walletBalanceTry',
+                         'ratingAvg', 'vehicleModel', 'vehiclePlate',
+                         'defaultPayment', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /trips/{tripId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(tripId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(tripId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'tier', 'status', 'pickupName',
+                           'dropoffName', 'distanceKm', 'durationMin', 'fareTry',
+                           'tipTry', 'paymentMethod', 'partnerName', 'plate',
+                           'vehicleModel', 'rating', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'tier', 'status', 'pickupName',
+                           'dropoffName', 'distanceKm', 'durationMin', 'fareTry',
+                           'tipTry', 'paymentMethod', 'partnerName', 'plate',
+                           'vehicleModel', 'rating', 'createdAt'
+                         ]) &&
+                         isValidTripRecord(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(tripId);
+      }
+
+      match /savedPlaces/{placeId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(placeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(placeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'label', 'districtId', 'addressNote',
+                           'kind', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'label', 'districtId', 'addressNote',
+                           'kind', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedPlace(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(placeId) &&
+                         isValidSavedPlace(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'label', 'districtId', 'addressNote', 'kind', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(placeId);
+      }
+    }
+  }
+}
