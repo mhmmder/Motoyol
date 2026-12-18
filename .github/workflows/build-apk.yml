@@ -43,51 +43,43 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" "build-tools;37.0.0" "build-tools;36.0.0" "platform-tools" || \
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37" "build-tools;36.0.0" "platform-tools"
 
-      - name: Ensure google-services.json exists for CI build
+      - name: Ensure google-services resources exist for CI build
         shell: bash
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          elif [ ! -f app/google-services.json ]; then
-            cat > app/google-services.json << 'EOF'
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "motoyol-ci-demo",
-              "storage_bucket": "motoyol-ci-demo.appspot.com"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
-                  "android_client_info": {
-                    "package_name": "com.aistudio.bocekkacisi.kptwqz"
-                  }
-                },
-                "oauth_client": [
-                  {
-                    "client_id": "ci-disabled",
-                    "client_type": 3
-                  }
-                ],
-                "api_key": [
-                  {
-                    "current_key": "ci-disabled-key"
-                  }
-                ],
-                "services": {
-                  "appinvite_service": {
-                    "other_platform_oauth_client": []
-                  }
-                }
-              }
-            ],
-            "configuration_version": "1"
-          }
-          EOF
           fi
+
+          python3 - << 'PY'
+          import json, os
+
+          has_web_client_id = False
+          gs_path = "app/google-services.json"
+          if os.path.isfile(gs_path):
+              try:
+                  data = json.load(open(gs_path))
+                  for client in data.get("client", []):
+                      pkg = client.get("client_info", {}).get("android_client_info", {}).get("package_name", "")
+                      if pkg == "com.aistudio.bocekkacisi.kptwqz":
+                          for oc in client.get("oauth_client", []):
+                              if oc.get("client_type") == 3 and oc.get("client_id"):
+                                  has_web_client_id = True
+                          for oc in client.get("services", {}).get("appinvite_service", {}).get("other_platform_oauth_client", []):
+                              if oc.get("client_type") == 3 and oc.get("client_id"):
+                                  has_web_client_id = True
+              except Exception as exc:
+                  print("Could not parse google-services.json:", exc)
+
+          if not has_web_client_id:
+              print("No client_type=3 OAuth ID found in app/google-services.json; writing CI-only fallback resource.")
+              os.makedirs("app/src/debug/res/values", exist_ok=True)
+              with open("app/src/debug/res/values/ci_google_fallback.xml", "w") as f:
+                  f.write('<resources>\n    <string name="default_web_client_id" translatable="false">ci-disabled</string>\n</resources>\n')
+          else:
+              print("Valid default_web_client_id source found in app/google-services.json.")
+          PY
 
       - name: Prepare debug keystore
         shell: bash

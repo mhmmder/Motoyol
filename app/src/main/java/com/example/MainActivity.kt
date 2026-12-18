@@ -56,6 +56,7 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SlateText
 import com.example.vm.MotoViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -67,10 +68,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MotoYolTheme {
-                var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+                val context = LocalContext.current
+                val firebaseReady = remember(context) {
+                    runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+                }
+                var currentUser by remember {
+                    mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+                }
                 var isConnectingGoogle by remember { mutableStateOf(false) }
 
-                DisposableEffect(Unit) {
+                DisposableEffect(firebaseReady) {
+                    if (!firebaseReady) return@DisposableEffect onDispose {}
                     val listener = FirebaseAuth.AuthStateListener { auth ->
                         currentUser = auth.currentUser
                     }
@@ -80,7 +88,6 @@ class MainActivity : ComponentActivity() {
 
                 val user = currentUser
                 val vmKey = user?.uid ?: "guest_motoyol"
-                val context = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -125,21 +132,25 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val launchGoogleLink: () -> Unit = {
-                        isConnectingGoogle = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isConnectingGoogle = false
-                                currentUser = Firebase.auth.currentUser
-                            },
-                            onAuthError = { msg ->
-                                isConnectingGoogle = false
-                                vm.showBanner(msg)
-                            },
-                            scope = scope,
-                            onAuthCancelled = { isConnectingGoogle = false },
-                        )
+                        if (!firebaseReady) {
+                            vm.showBanner("Bu sürümde bulut giriş yapılandırılmamış; misafir modunda devam edebilirsin.")
+                        } else {
+                            isConnectingGoogle = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isConnectingGoogle = false
+                                    currentUser = Firebase.auth.currentUser
+                                },
+                                onAuthError = { msg ->
+                                    isConnectingGoogle = false
+                                    vm.showBanner(msg)
+                                },
+                                scope = scope,
+                                onAuthCancelled = { isConnectingGoogle = false },
+                            )
+                        }
                     }
 
                     Scaffold(
