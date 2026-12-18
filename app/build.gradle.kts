@@ -80,6 +80,21 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// Ensure R.string.default_web_client_id exists for CI/GitHub builds or ZIP exports without
+// google-services.json; skipped automatically when a valid web OAuth client is present.
+val googleServicesText =
+  providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull
+val hasGoogleWebClientId =
+  googleServicesText != null &&
+    googleServicesText.contains("\"com.aistudio.bocekkacisi.kptwqz\"") &&
+    (Regex("""\{[^{}]*"client_id"\s*:\s*"[^"]+"[^{}]*"client_type"\s*:\s*3[^{}]*\}""")
+      .containsMatchIn(googleServicesText) ||
+      Regex("""\{[^{}]*"client_type"\s*:\s*3[^{}]*"client_id"\s*:\s*"[^"]+"[^{}]*\}""")
+        .containsMatchIn(googleServicesText))
+if (!hasGoogleWebClientId) {
+  android.defaultConfig.resValue("string", "default_web_client_id", "ci-disabled")
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
