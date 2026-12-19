@@ -62,6 +62,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -81,16 +82,38 @@ secrets {
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Ensure R.string.default_web_client_id exists for CI/GitHub builds or ZIP exports without
-// google-services.json; skipped automatically when a valid web OAuth client is present.
+// a valid google-services.json; skipped automatically when a valid web OAuth client is present.
 val googleServicesText =
   providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull
 val hasGoogleWebClientId =
   googleServicesText != null &&
-    googleServicesText.contains("\"com.aistudio.bocekkacisi.kptwqz\"") &&
-    (Regex("""\{[^{}]*"client_id"\s*:\s*"[^"]+"[^{}]*"client_type"\s*:\s*3[^{}]*\}""")
-      .containsMatchIn(googleServicesText) ||
-      Regex("""\{[^{}]*"client_type"\s*:\s*3[^{}]*"client_id"\s*:\s*"[^"]+"[^{}]*\}""")
-        .containsMatchIn(googleServicesText))
+    runCatching {
+      @Suppress("UNCHECKED_CAST")
+      val root = groovy.json.JsonSlurper().parseText(googleServicesText) as Map<String, Any?>
+      val projectInfo = root["project_info"] as? Map<String, Any?>
+      val hasProjectInfo =
+        !(projectInfo?.get("project_number") as? String).isNullOrBlank() &&
+          !(projectInfo?.get("project_id") as? String).isNullOrBlank()
+      val clients = root["client"] as? List<Map<String, Any?>> ?: emptyList()
+      hasProjectInfo &&
+        clients.any { client ->
+          val info = client["client_info"] as? Map<String, Any?>
+          val androidInfo = info?.get("android_client_info") as? Map<String, Any?>
+          val matchesPkg = androidInfo?.get("package_name") == "com.aistudio.bocekkacisi.kptwqz"
+          val hasAppId = !(info?.get("mobilesdk_app_id") as? String).isNullOrBlank()
+          val oauthClients = client["oauth_client"] as? List<Map<String, Any?>> ?: emptyList()
+          val services = client["services"] as? Map<String, Any?>
+          val appInvite = services?.get("appinvite_service") as? Map<String, Any?>
+          val otherOauth =
+            appInvite?.get("other_platform_oauth_client") as? List<Map<String, Any?>> ?: emptyList()
+          val hasWebClient =
+            (oauthClients + otherOauth).any { oc ->
+              (oc["client_type"] as? Number)?.toInt() == 3 &&
+                !(oc["client_id"] as? String).isNullOrBlank()
+            }
+          matchesPkg && hasAppId && hasWebClient
+        }
+    }.getOrDefault(false)
 if (!hasGoogleWebClientId) {
   android.defaultConfig.resValue("string", "default_web_client_id", "ci-disabled")
 }
